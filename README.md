@@ -4,7 +4,7 @@
 [![Tests](https://github.com/johanwilliams/leakomatic_api/actions/workflows/tests.yml/badge.svg)](https://github.com/johanwilliams/leakomatic_api/actions/workflows/tests.yml)
 [![Validate](https://github.com/johanwilliams/leakomatic_api/actions/workflows/validate.yml/badge.svg)](https://github.com/johanwilliams/leakomatic_api/actions/workflows/validate.yml)
 
-Monitor and control your [Leakomatic](https://www.leakomatic.com) water leak guard from Home Assistant: see whether water is flowing, whether the valve is open, and the state of the device's three leak tests, get alarms as they happen, and switch between Home, Away and Pause.
+Monitor and control your [Leakomatic](https://www.leakomatic.com) water leak guard from Home Assistant: see whether water is flowing and the state of the device's three leak tests, get alarms as they happen, switch between Home, Away and Pause, and open and close the valve, for example to shut off the water when another leak sensor detects water.
 
 The integration connects to the Leakomatic cloud with your Leakomatic account and receives updates in real time. It is a community project, not affiliated with Leakomatic.
 
@@ -70,7 +70,7 @@ Each Leakomatic device gets the entities below. The names are shown in English o
 | Entity | Type | What it shows |
 |---|---|---|
 | Flow indicator | Binary sensor | On while water is flowing. Unknown after startup until the first flow. |
-| Valve | Binary sensor | On when the valve is open, off when it is closed. |
+| Valve | Valve | Open or closed, and opens and closes from Home Assistant. See [Valve and mode](#valve-and-mode). |
 | Last flow duration | Sensor (s) | How long the last completed flow lasted. |
 | Longest tightness period | Sensor (s) | The longest period without any flow. |
 | Quick test index | Sensor | The current quick test index. |
@@ -94,11 +94,26 @@ Each test sensor is `clear`, `warning` or `alarm` (shown translated in the UI), 
 
 | Entity | Type | What it does |
 |---|---|---|
-| Mode | Select | Home, Away or Pause. Changing it changes the device's mode. |
+| Mode | Select | Home, Away or Pause. Changing it changes the device's mode, except while the valve is closed (see [Valve and mode](#valve-and-mode)). Attribute `device_mode`. |
 | Pause ends | Sensor (timestamp) | When the pause ends and the device returns to its previous mode. Unknown when not paused. The pause length is set in Leakomatic's app. |
 | Reset alarms | Button | Resets all warnings and alarms on the device. |
 
-If Leakomatic does not accept a mode change or an alarm reset, the action fails with an error: the UI shows it, and an automation stops at that step with the error in its trace.
+If Leakomatic does not accept a mode change, a valve command or an alarm reset, the action fails with an error: the UI shows it, and an automation stops at that step with the error in its trace.
+
+### Valve and mode
+
+In Leakomatic, closing the valve is a mode of its own. In Home Assistant the valve and the mode are kept apart:
+
+- **Valve** is open or closed. It shows *opening* or *closing* until the device confirms, which usually takes a few seconds.
+- **Mode** is Home, Away or Pause: the mode the device runs in while the water is on. It does not change when the valve closes.
+
+Closing the valve leaves the mode as it is, say Away. Opening the valve turns the water on again in that mode. A mode chosen while the valve is closed is kept and used when the valve is opened, so changing the mode never turns the water on: only opening the valve does. The mode is remembered across restarts.
+
+The mode the device itself reports is in the Mode select's `device_mode` attribute: `closed` while the valve is closed. If it is `open` or `unknown`, the device is in a mode that cannot be chosen in Home Assistant and may be without leak protection; Mode then shows unknown until a mode is chosen, and a warning is logged.
+
+If the device closed the valve itself after an alarm, it cannot be opened from Home Assistant until the alarm is reset (with **Reset alarms** or in Leakomatic's app); the action fails with an error that says so.
+
+Opening the valve after a pause starts the pause again; its original end time is not restored.
 
 ### Connection (diagnostic)
 
@@ -179,6 +194,30 @@ automation:
 
 If the irrigation is started by a schedule, trigger the pause a minute before it instead. The pause ends by itself after the time set in Leakomatic's app (*Time in pause mode*); make it longer than the longest irrigation, or the device goes back to its previous mode while the water is still running. The *Pause ends* sensor shows when that happens.
 
+### Shut off the water when another leak sensor detects water
+
+Close the valve when any of your other moisture sensors detects water, and get a notification:
+
+```yaml
+automation:
+  - alias: Shut off the water on a leak
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.kitchen_leak
+          - binary_sensor.bathroom_leak
+        to: "on"
+    actions:
+      - action: valve.close_valve
+        target:
+          entity_id: valve.leakomatic_valve
+      - action: notify.notify
+        data:
+          message: "Water detected by {{ trigger.to_state.name }}. The water is shut off."
+```
+
+Open the valve again from the device page, or with the `valve.open_valve` action, when the leak is fixed. The device returns to the mode it had.
+
 ### Notify on a leak alarm
 
 ```yaml
@@ -253,7 +292,7 @@ The integration logs in to the Leakomatic cloud, reads each device's data once a
 ## Known limitations
 
 - **No official API.** The integration uses the same cloud service as Leakomatic's web page and app. A change on Leakomatic's side can break it until the integration is updated.
-- **The valve cannot be controlled.** Leakomatic's cloud offers no command to open or close it; the device closes it itself on an alarm, according to its settings.
+- **Valve control is unofficial.** Leakomatic documents no valve command. The integration closes the valve with the device's *closed* mode, the same one Leakomatic's web page knows. It has been tested on one model (M4i); please report if it does not work on yours.
 - **No configuration changes.** Test limits, pause length and other settings are changed in Leakomatic's app; the integration shows them.
 - **Accessories untested.** Total volume, temperature and pressure have not been tested with real accessories.
 - **Several devices** on one account are supported but only tested with one.
