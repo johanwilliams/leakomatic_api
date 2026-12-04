@@ -12,7 +12,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, split_entity_id
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
@@ -45,14 +45,37 @@ def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store[dict[str, int]]:
 
 
 @callback
-def _remove_valve_binary_sensors(hass: HomeAssistant, device_ids: set[str]) -> None:
-    """Remove the Valve binary sensor of versions before 0.3.0; the valve entity replaces it."""
+def _migrate_valve_binary_sensors(hass: HomeAssistant, entry: ConfigEntry, device_ids: set[str]) -> None:
+    """Replace the Valve binary sensor of versions before 0.3.0 with the valve entity.
+
+    The valve entity gets the binary sensor's object ID, so only the domain
+    changes: binary_sensor.leakomatic_valve becomes valve.leakomatic_valve.
+    Without this, Home Assistant would build a new ID from the device name and
+    the entity name in the system language.
+    """
     entity_registry = er.async_get(hass)
     for device_id in device_ids:
-        entity_id = entity_registry.async_get_entity_id("binary_sensor", DOMAIN, f"{device_id}_valve")
-        if entity_id:
-            _LOGGER.info("Removing %s: replaced by a valve entity", entity_id)
-            entity_registry.async_remove(entity_id)
+        unique_id = f"{device_id}_valve"
+        old_entity_id = entity_registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id)
+        if not old_entity_id:
+            continue
+        old = entity_registry.async_get(old_entity_id)
+        entity_registry.async_remove(old_entity_id)
+
+        new_entity_id = f"valve.{split_entity_id(old_entity_id)[1]}"
+        valve_entity_id = entity_registry.async_get_entity_id("valve", DOMAIN, unique_id)
+        if valve_entity_id is None:
+            entity_registry.async_get_or_create(
+                "valve",
+                DOMAIN,
+                unique_id,
+                suggested_object_id=split_entity_id(old_entity_id)[1],
+                config_entry=entry,
+                device_id=old.device_id,
+            )
+        elif valve_entity_id != new_entity_id and not entity_registry.async_is_registered(new_entity_id):
+            entity_registry.async_update_entity(valve_entity_id, new_entity_id=new_entity_id)
+        _LOGGER.info("Replaced %s with %s", old_entity_id, entity_registry.async_get_entity_id("valve", DOMAIN, unique_id))
 
 
 @callback
@@ -232,7 +255,7 @@ async def _async_setup(hass: HomeAssistant, entry: LeakomaticConfigEntry, client
         raise ConfigEntryNotReady("The device data from Leakomatic did not describe any usable device")
 
     _remove_stale_devices(hass, entry, set(device_infos))
-    _remove_valve_binary_sensors(hass, set(device_infos))
+    _migrate_valve_binary_sensors(hass, entry, set(device_infos))
 
     # Mode and valve state per device, with the chosen mode saved across restarts
     store = _store(hass, entry)

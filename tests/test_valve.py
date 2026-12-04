@@ -231,17 +231,40 @@ async def test_mode_follows_status_message(hass: HomeAssistant, setup_integratio
     assert hass.states.get(MODE).state == "pause"
 
 
-async def test_old_valve_binary_sensor_is_removed(
+async def test_old_valve_binary_sensor_becomes_the_valve(
     hass: HomeAssistant, entity_registry: er.EntityRegistry, config_entry: MockConfigEntry, mock_leakomatic: MockLeakomatic
 ) -> None:
+    """The binary sensor is removed and the valve gets its object ID: only the domain changes."""
     config_entry.add_to_hass(hass)
-    old = entity_registry.async_get_or_create("binary_sensor", DOMAIN, "1001_valve", config_entry=config_entry)
+    old = entity_registry.async_get_or_create(
+        "binary_sensor", DOMAIN, "1001_valve", config_entry=config_entry, suggested_object_id="garage_valve"
+    )
 
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
     assert entity_registry.async_get(old.entity_id) is None
-    assert hass.states.get(VALVE) is not None
+    assert entity_registry.async_get_entity_id("valve", DOMAIN, "1001_valve") == "valve.garage_valve"
+    assert hass.states.get("valve.garage_valve").state == "open"
+
+
+async def test_existing_valve_entity_is_renamed(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, config_entry: MockConfigEntry, mock_leakomatic: MockLeakomatic
+) -> None:
+    """A valve entity left from an earlier install of 0.3.0 gets the binary sensor's object ID too."""
+    config_entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "binary_sensor", DOMAIN, "1001_valve", config_entry=config_entry, suggested_object_id="leakomatic_valve"
+    )
+    entity_registry.async_get_or_create(
+        "valve", DOMAIN, "1001_valve", config_entry=config_entry, suggested_object_id="garage_leakomatic_ventil"
+    )
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entity_registry.async_get_entity_id("valve", DOMAIN, "1001_valve") == "valve.leakomatic_valve"
+    assert hass.states.get("valve.garage_leakomatic_ventil") is None
 
 
 async def test_saved_modes_are_deleted_with_the_entry(

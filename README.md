@@ -115,6 +115,10 @@ If the device closed the valve itself after an alarm, it cannot be opened from H
 
 Opening the valve after a pause starts the pause again; its original end time is not restored.
 
+Flow indicator does not turn off the moment the valve closes: it follows the device's flow messages, so it turns off with the next one, not at once.
+
+**Upgrading from 0.2.x:** the Valve binary sensor is replaced by the valve entity with the same ID in the `valve` domain, for example `binary_sensor.leakomatic_valve` becomes `valve.leakomatic_valve`. Its state is `open` or `closed` instead of `on` or `off`. Update automations, scripts and dashboards that use it.
+
 ### Connection (diagnostic)
 
 | Entity | What it shows |

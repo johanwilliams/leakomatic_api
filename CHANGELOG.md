@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mode select: attribute `device_mode`, the mode the device reports (`home`, `away`, `pause`, `open`, `closed`, `unknown`).
 
 ### Changed
-- **Breaking:** the Valve binary sensor (`binary_sensor.<device>_valve`, on = open) is replaced by the valve entity (`valve.<device>_valve`, state `open`/`closed`). The old entity is removed at startup. Update automations, scripts and dashboards that use it.
+- **Breaking:** the Valve binary sensor (`binary_sensor.<device>_valve`, on = open) is replaced by the valve entity (`valve.<device>_valve`, state `open`/`closed`). At startup the old entity is removed and the valve entity gets its object ID, so only the domain changes (`binary_sensor.leakomatic_valve` → `valve.leakomatic_valve`). Update automations, scripts and dashboards that use it.
 - Mode select: keeps the chosen mode (Home, Away or Pause) while the valve is closed. A mode chosen while the valve is closed is only kept, and set when the valve is opened, so changing the mode never turns the water on. The chosen mode is saved across restarts. The select is unknown while the device is in mode *open* or *unknown*, and a warning is logged.
 - Mode and valve follow both `status_message` and `device_updated` messages (the mode followed only `device_updated` and the valve only `status_message`).
-- README: valve and mode, an automation that shuts off the water on a leak, and the valve limitation.
+- README: valve and mode, upgrading from 0.2.x, an automation that shuts off the water on a leak, that Flow indicator turns off with the next flow message after the valve closes, and the valve limitation.
 
 ## [0.2.3] - 2026-11-04
 

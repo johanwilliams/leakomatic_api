@@ -8,9 +8,9 @@ The **Valve** binary sensor is replaced by a **Valve** entity that can be opened
 
 | Before | Now |
 |---|---|
-| `binary_sensor.<device>_valve`, `on` = open, `off` = closed | `valve.<device>_valve`, `open` or `closed` |
+| `binary_sensor.leakomatic_valve`, `on` = open, `off` = closed | `valve.leakomatic_valve`, `open` or `closed` |
 
-The old entity is removed when Home Assistant starts. Update automations, scripts and dashboards that use it; find the new entity ID under **Settings → Devices & services → Leakomatic**.
+When Home Assistant starts, the old entity is removed and the new one gets the same ID in the `valve` domain: only `binary_sensor.` changes to `valve.`. Update automations, scripts and dashboards that use it, including conditions on `on`/`off`, which become `open`/`closed`.
 
 ## Added
 
