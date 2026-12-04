@@ -672,36 +672,29 @@ class LeakomaticClient:
         except Exception as err:
             return self._handle_error(f"Failed to {operation}: {err}", return_value=False, level="error")
 
-    async def async_change_mode(self, mode: str, device_id: str) -> bool:
+    async def async_change_mode(self, mode: str | DeviceMode, device_id: str) -> bool:
         """Change the mode of one Leakomatic device.
 
         Args:
-            mode: The new mode: "home", "away" or "pause".
+            mode: The new mode: "home", "away" or "pause", or a DeviceMode.
+                DeviceMode.CLOSED closes the valve without an alarm; setting
+                another mode takes the device out of it again.
             device_id: The Leakomatic device ID.
 
         Returns:
             bool: True if the mode was changed, False otherwise.
         """
         try:
-            # Convert the string mode to a numeric value using the DeviceMode enum
-            numeric_mode = DeviceMode.from_string(mode)
-
-            # Prepare the data for the request
-            data = {
-                "mode": numeric_mode
-            }
-            
-            result = await self._async_make_request(
-                endpoint="change_mode.json",
-                data=data,
-                operation=f"change mode to {mode}",
-                device_id=device_id
-            )
-            
-            return result
-                
+            device_mode = mode if isinstance(mode, DeviceMode) else DeviceMode.from_string(mode)
         except ValueError as err:
             return self._handle_error(str(err), return_value=False, level="warning")
+
+        return await self._async_make_request(
+            endpoint="change_mode.json",
+            data={"mode": device_mode.value},
+            operation=f"change mode to {device_mode.option}",
+            device_id=device_id,
+        )
 
     async def async_reset_alarms(self, device_id: str) -> bool:
         """Reset all alarms on one Leakomatic device.

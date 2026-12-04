@@ -128,13 +128,6 @@
                     "off": "Offline"
                 }
             },
-            "valve": {
-                "name": "Ventil",
-                "state": {
-                    "on": "Öppen",
-                    "off": "Stängd"
-                }
-            },
             "websocket_connectivity": {
                 "name": "WebSocket-anslutning",
                 "state": {
@@ -150,12 +143,30 @@
                     "home": "Hemma",
                     "away": "Borta",
                     "pause": "Paus"
+                },
+                "state_attributes": {
+                    "device_mode": {
+                        "name": "Enhetens läge",
+                        "state": {
+                            "home": "Hemma",
+                            "away": "Borta",
+                            "pause": "Paus",
+                            "open": "Öppen",
+                            "closed": "Stängd",
+                            "unknown": "Okänt"
+                        }
+                    }
                 }
             }
         },
         "button": {
             "reset_alarms": {
                 "name": "Återställ larm"
+            }
+        },
+        "valve": {
+            "valve": {
+                "name": "Ventil"
             }
         }
     },
@@ -165,6 +176,15 @@
         },
         "reset_alarms_failed": {
             "message": "Kunde inte återställa Leakomatic-larmen. Kontrollera loggen och anslutningen till Leakomatic."
+        },
+        "valve_close_failed": {
+            "message": "Kunde inte stänga Leakomatic-ventilen. Kontrollera loggen och anslutningen till Leakomatic."
+        },
+        "valve_open_failed": {
+            "message": "Kunde inte öppna Leakomatic-ventilen (läge {mode}). Kontrollera loggen och anslutningen till Leakomatic."
+        },
+        "valve_closed_by_alarm": {
+            "message": "Leakomatic-ventilen stängdes av ett larm. Återställ larmet först (knappen Återställ larm eller Leakomatics app)."
         }
     }
 }

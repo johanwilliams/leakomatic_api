@@ -100,9 +100,9 @@ def handle_tightness_test_update(message: dict, sensors: list[LeakomaticBinarySe
 def handle_status_update(message: dict, sensors: list[LeakomaticBinarySensor]) -> None:
     """Handle status_message messages."""
     LeakomaticMessageHandler.handle_status_update(
-        message, 
-        sensors, 
-        ValveBinarySensor, 
+        message,
+        sensors,
+        None,  # The valve is a valve entity (valve.py)
         OnlineStatusBinarySensor
     )
 
@@ -175,7 +175,6 @@ async def async_setup_entry(
         device_binary_sensors = [
             FlowIndicatorBinarySensor(device_info, device_id, dev_data),
             OnlineStatusBinarySensor(device_info, device_id, dev_data),
-            ValveBinarySensor(device_info, device_id, dev_data),
             WebSocketConnectivityBinarySensor(device_info, device_id, dev_data),
         ]
         all_binary_sensors.extend(device_binary_sensors)
@@ -381,66 +380,6 @@ class OnlineStatusBinarySensor(LeakomaticBinarySensor):
             
         self._device_data = data
         self.async_write_ha_state()
-
-class ValveBinarySensor(LeakomaticBinarySensor):
-    """Representation of a Leakomatic Valve binary sensor.
-    
-    This sensor indicates whether the valve is currently open or closed.
-    It is updated through WebSocket updates with device_updated operation.
-    
-    The valve state is determined by checking the 8th bit (bit 7) of the port_state:
-    - If bit 7 is 1 → valve is closed
-    - If bit 7 is 0 → valve is open
-    """
-
-    def __init__(
-        self,
-        device_info: dict[str, Any],
-        device_id: str,
-        device_data: dict[str, Any] | None,
-    ) -> None:
-        """Initialize the valve binary sensor."""
-        super().__init__(
-            device_info=device_info,
-            device_id=device_id,
-            device_data=device_data,
-            key="valve",
-            icon="mdi:valve",
-            device_class=BinarySensorDeviceClass.OPENING,
-        )
-        self._previous_state: bool | None = None
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return true if valve is open, None if unknown."""
-        # Get the port state value
-        port_state = self._device_data.get("port_state")
-        if port_state is not None:
-            try:
-                port_state_int = int(port_state)
-                # Check if bit 7 is 0 (valve is open)
-                is_open = (port_state_int & (1 << 7)) == 0
-                
-                # Only log if the state has changed
-                if is_open != self._previous_state:
-                    log_with_entity(_LOGGER, logging.DEBUG, self, "Valve updated from %s to %s", 
-                                  "open" if self._previous_state else "closed" if self._previous_state is not None else "unknown",
-                                  "open" if is_open else "closed")
-                    self._previous_state = is_open
-                
-                return is_open
-            except (ValueError, TypeError):
-                log_with_entity(_LOGGER, logging.WARNING, self, "Invalid port state value: %s", port_state)
-                return None
-
-        return None
-
-    @callback
-    def handle_update(self, data: dict[str, Any]) -> None:
-        """Handle updated data from WebSocket."""
-        self._device_data = data
-        self.async_write_ha_state()
-        log_with_entity(_LOGGER, logging.DEBUG, self, "Value updated: %s", self.is_on)
 
 class WebSocketConnectivityBinarySensor(LeakomaticBinarySensor):
     """Representation of a Leakomatic WebSocket Connectivity binary sensor.

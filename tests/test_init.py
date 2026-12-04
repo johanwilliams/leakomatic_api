@@ -16,7 +16,7 @@ async def test_setup_creates_entities(
     assert config_entry.state is ConfigEntryState.LOADED
 
     assert hass.states.get("select.leakomatic_mode").state == "home"
-    assert hass.states.get("binary_sensor.leakomatic_valve").state == "on"
+    assert hass.states.get("valve.leakomatic_valve").state == "open"
     assert hass.states.get("sensor.leakomatic_signal_strength").state == "-60"
     # The websocket task was started with the token from the client
     setup_integration.client.connect_to_websocket.assert_awaited_once()

@@ -10,6 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .availability import ConnectionAvailability
+from .device_state import LeakomaticDeviceState
 from .leakomatic_client import LeakomaticClient
 
 type LeakomaticConfigEntry = ConfigEntry[LeakomaticData]
@@ -28,6 +29,8 @@ class LeakomaticData:
             Entities use it for their initial state.
         availability: Whether the entities are available, based on the
             websocket connection.
+        device_states: Mode and valve state per device ID, shared by the
+            Mode select and the Valve.
         ws_listeners: Callbacks that receive every websocket message.
     """
 
@@ -35,6 +38,7 @@ class LeakomaticData:
     device_infos: dict[str, DeviceInfo]
     device_data: dict[str, dict[str, Any]]
     availability: ConnectionAvailability
+    device_states: dict[str, LeakomaticDeviceState] = field(default_factory=dict)
     ws_listeners: list[Callable[[dict], None]] = field(default_factory=list)
 
     @callback
