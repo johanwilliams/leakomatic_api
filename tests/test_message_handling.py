@@ -162,7 +162,7 @@ async def test_disabled_entities_are_skipped(
 
 FLOW = "binary_sensor.leakomatic_flow_indicator"
 ONLINE = "binary_sensor.leakomatic_online_status"
-VALVE = "binary_sensor.leakomatic_valve"
+VALVE = "valve.leakomatic_valve"
 
 
 async def test_flow_and_online_unknown_at_setup(hass: HomeAssistant, setup_integration: MockLeakomatic) -> None:

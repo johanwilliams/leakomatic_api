@@ -45,8 +45,8 @@ async def test_one_device_and_entity_set_per_device(
 
 
 async def test_startup_state_per_device(hass: HomeAssistant, setup_integration: MockLeakomatic) -> None:
-    assert hass.states.get("binary_sensor.huddinge_valve").state == "on"
-    assert hass.states.get("binary_sensor.aland_valve").state == "off"
+    assert hass.states.get("valve.huddinge_valve").state == "open"
+    assert hass.states.get("valve.aland_valve").state == "closed"
 
 
 async def test_messages_reach_only_their_device(hass: HomeAssistant, setup_integration: MockLeakomatic) -> None:
@@ -57,8 +57,8 @@ async def test_messages_reach_only_their_device(hass: HomeAssistant, setup_integ
 
     assert hass.states.get("select.huddinge_mode").state == "home"
     assert hass.states.get("select.aland_mode").state == "pause"
-    assert hass.states.get("binary_sensor.huddinge_valve").state == "off"
-    assert hass.states.get("binary_sensor.aland_valve").state == "off"
+    assert hass.states.get("valve.huddinge_valve").state == "closed"
+    assert hass.states.get("valve.aland_valve").state == "closed"
     assert hass.states.get("sensor.huddinge_signal_strength").state == "-70"
     assert hass.states.get("sensor.aland_signal_strength").state == "-60"
     assert hass.states.get("sensor.huddinge_flow_test").state == "clear"

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- **Valve control.** The valve is a valve entity (`valve.<device>_valve`) that opens and closes from Home Assistant, for example to shut off the water when another leak sensor detects water. Closing sets the device's *closed* mode (4); opening sets the mode it had before. It shows *opening* or *closing* until the device confirms. Errors: `valve_close_failed`, `valve_open_failed`, and `valve_closed_by_alarm` when the device closed the valve itself after an alarm (reset the alarm first).
+- Mode select: attribute `device_mode`, the mode the device reports (`home`, `away`, `pause`, `open`, `closed`, `unknown`).
+
+### Changed
+- **Breaking:** the Valve binary sensor (`binary_sensor.<device>_valve`, on = open) is replaced by the valve entity (`valve.<device>_valve`, state `open`/`closed`). At startup the old entity is removed and the valve entity gets its object ID, so only the domain changes (`binary_sensor.leakomatic_valve` → `valve.leakomatic_valve`). Update automations, scripts and dashboards that use it.
+- Mode select: keeps the chosen mode (Home, Away or Pause) while the valve is closed. A mode chosen while the valve is closed is only kept, and set when the valve is opened, so changing the mode never turns the water on. The chosen mode is saved across restarts. The select is unknown while the device is in mode *open* or *unknown*, and a warning is logged.
+- Mode and valve follow both `status_message` and `device_updated` messages (the mode followed only `device_updated` and the valve only `status_message`).
+- README: valve and mode, upgrading from 0.2.x, an automation that shuts off the water on a leak, that Flow indicator turns off with the next flow message after the valve closes, and the valve limitation.
+
 ## [0.2.3] - 2026-11-04
 
 ### Added

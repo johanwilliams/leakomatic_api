@@ -41,41 +41,54 @@ class MessageType(Enum):
 
 # Device operating modes
 class DeviceMode(Enum):
-    """Device operating modes.
-    
-    These modes represent the different operating states of a Leakomatic device.
-    The numeric values (0, 1, 2) are used in the API, while the string values
-    (home, away, pause) are used in the Home Assistant UI.
+    """Device operating modes, as numbers in the API.
+
+    Only home, away and pause can be chosen in Home Assistant (see
+    SELECTABLE_MODES). Closed (4) is how the integration closes the valve.
+    Open (3) is never sent: what it does is unknown, probably the valve held
+    open without leak protection. Leakomatic's web app names all six.
     """
-    HOME = 0  # Home mode - normal operation
-    AWAY = 1  # Away mode - reduced sensitivity
-    PAUSE = 2  # Pause mode - monitoring paused
-    
-    @classmethod
-    def from_string(cls, mode_str: str) -> int:
-        """Convert a string mode to its numeric value.
-        
-        Args:
-            mode_str: The string mode (home, away, pause)
-            
-        Returns:
-            int: The numeric value (0, 1, 2)
-            
-        Raises:
-            ValueError: If the mode string is invalid
-        """
-        try:
-            return cls[mode_str.upper()].value
-        except KeyError:
-            raise ValueError(f"Invalid mode: {mode_str}. Must be one of: home, away, pause")
+    HOME = 0  # Normal operation
+    AWAY = 1  # Away mode - stricter flow tests
+    PAUSE = 2  # Monitoring paused
+    OPEN = 3  # Unknown function - never sent
+    CLOSED = 4  # Valve closed without an alarm
+    UNKNOWN = 5
 
     @classmethod
-    def option(cls, mode: object) -> str | None:
-        """The select option (home, away, pause) for a numeric mode, or None if unknown."""
+    def from_string(cls, mode_str: str) -> "DeviceMode":
+        """The selectable mode (home, away, pause) for a string.
+
+        Raises:
+            ValueError: If the string is not a selectable mode.
+        """
+        mode = cls.__members__.get(mode_str.upper())
+        if mode not in SELECTABLE_MODES:
+            raise ValueError(f"Invalid mode: {mode_str}. Must be one of: home, away, pause")
+        return mode
+
+    @classmethod
+    def parse(cls, mode: object) -> "DeviceMode | None":
+        """The mode for a numeric value from Leakomatic, or None if missing or unknown."""
         try:
-            return cls(int(mode)).name.lower()
+            return cls(int(mode))
         except (TypeError, ValueError):
             return None
+
+    @property
+    def option(self) -> str:
+        """The name used in Home Assistant (home, away, pause, open, closed, unknown)."""
+        return self.name.lower()
+
+
+# The modes that can be chosen in Home Assistant, in the select's order.
+SELECTABLE_MODES = (DeviceMode.HOME, DeviceMode.AWAY, DeviceMode.PAUSE)
+
+# Bit 7 of the device's port_state is set while the valve is closed.
+VALVE_CLOSED_BIT = 1 << 7
+
+# How long the valve shows opening/closing while waiting for the device to confirm
+VALVE_CONFIRM_TIMEOUT = 30  # seconds
 
 class TestState(Enum):
     """Test sensor states.

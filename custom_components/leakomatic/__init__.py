@@ -12,24 +12,70 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, split_entity_id
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.device_registry import DeviceInfo, async_get as async_get_device_registry
 
-from .const import DOMAIN, LOGGER_NAME, DEFAULT_NAME, ERROR_INVALID_CREDENTIALS
+from .const import DOMAIN, LOGGER_NAME, DEFAULT_NAME, ERROR_INVALID_CREDENTIALS, DeviceMode, MessageType
 from .config_flow import account_unique_id
 from .leakomatic_client import LeakomaticClient
 from .availability import ConnectionAvailability
+from .device_state import LeakomaticDeviceState
 from .models import LeakomaticConfigEntry, LeakomaticData
 
 # Set up logger
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.BUTTON]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.BUTTON, Platform.VALVE]
 
 # Title that config entries created before 0.2.0 got automatically
 _OLD_TITLE_PREFIX = "Leakomatic Device "
+
+# The chosen mode per device is saved here, one file per config entry
+STORAGE_VERSION = 1
+
+# Websocket messages that carry the device's mode and port_state
+_STATE_MESSAGES = (MessageType.STATUS_MESSAGE.value, MessageType.DEVICE_UPDATED.value)
+
+
+def _store(hass: HomeAssistant, entry: ConfigEntry) -> Store[dict[str, int]]:
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+
+
+@callback
+def _migrate_valve_binary_sensors(hass: HomeAssistant, entry: ConfigEntry, device_ids: set[str]) -> None:
+    """Replace the Valve binary sensor of versions before 0.3.0 with the valve entity.
+
+    The valve entity gets the binary sensor's object ID, so only the domain
+    changes: binary_sensor.leakomatic_valve becomes valve.leakomatic_valve.
+    Without this, Home Assistant would build a new ID from the device name and
+    the entity name in the system language.
+    """
+    entity_registry = er.async_get(hass)
+    for device_id in device_ids:
+        unique_id = f"{device_id}_valve"
+        old_entity_id = entity_registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id)
+        if not old_entity_id:
+            continue
+        old = entity_registry.async_get(old_entity_id)
+        entity_registry.async_remove(old_entity_id)
+
+        new_entity_id = f"valve.{split_entity_id(old_entity_id)[1]}"
+        valve_entity_id = entity_registry.async_get_entity_id("valve", DOMAIN, unique_id)
+        if valve_entity_id is None:
+            entity_registry.async_get_or_create(
+                "valve",
+                DOMAIN,
+                unique_id,
+                suggested_object_id=split_entity_id(old_entity_id)[1],
+                config_entry=entry,
+                device_id=old.device_id,
+            )
+        elif valve_entity_id != new_entity_id and not entity_registry.async_is_registered(new_entity_id):
+            entity_registry.async_update_entity(valve_entity_id, new_entity_id=new_entity_id)
+        _LOGGER.info("Replaced %s with %s", old_entity_id, entity_registry.async_get_entity_id("valve", DOMAIN, unique_id))
 
 
 @callback
@@ -209,13 +255,53 @@ async def _async_setup(hass: HomeAssistant, entry: LeakomaticConfigEntry, client
         raise ConfigEntryNotReady("The device data from Leakomatic did not describe any usable device")
 
     _remove_stale_devices(hass, entry, set(device_infos))
+    _migrate_valve_binary_sensors(hass, entry, set(device_infos))
+
+    # Mode and valve state per device, with the chosen mode saved across restarts
+    store = _store(hass, entry)
+    saved_modes: dict[str, int] = await store.async_load() or {}
+    device_states: dict[str, LeakomaticDeviceState] = {}
+
+    @callback
+    def save_chosen_modes() -> None:
+        store.async_delay_save(
+            lambda: {
+                device_id: state.chosen_mode.value
+                for device_id, state in device_states.items()
+                if state.chosen_mode is not None
+            },
+            1,
+        )
+
+    for device_id, dev_data in initial_device_data.items():
+        device_states[device_id] = LeakomaticDeviceState(
+            device_id, dev_data, DeviceMode.parse(saved_modes.get(device_id)), save_chosen_modes
+        )
 
     entry.runtime_data = LeakomaticData(
         client=client,
         device_infos=device_infos,
         device_data=initial_device_data,
         availability=ConnectionAvailability(hass),
+        device_states=device_states,
     )
+
+    # Keep the device states up to date from the websocket
+    states_by_serial = {
+        device_infos[device_id].get("serial_number"): state for device_id, state in device_states.items()
+    }
+
+    @callback
+    def update_device_state(message: dict) -> None:
+        body = message.get("message")
+        if not isinstance(body, dict) or body.get("operation") not in _STATE_MESSAGES:
+            return
+        data = body.get("data") or {}
+        state = states_by_serial.get(body.get("device") or data.get("device_id"))
+        if state is not None:
+            state.async_update(data)
+
+    entry.async_on_unload(entry.runtime_data.async_add_ws_listener(update_device_state))
 
     # Mark the entities unavailable when the websocket stays disconnected.
     client.register_connectivity_callback(entry.runtime_data.availability.async_connectivity_changed)
@@ -255,6 +341,11 @@ async def _async_setup(hass: HomeAssistant, entry: LeakomaticConfigEntry, client
     
     _LOGGER.info("Leakomatic integration setup completed")
     return True
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete the saved chosen modes when the entry is removed."""
+    await _store(hass, entry).async_remove()
+
 
 async def async_unload_entry(hass: HomeAssistant, entry: LeakomaticConfigEntry) -> bool:
     """Unload a config entry.

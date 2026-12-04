@@ -128,13 +128,6 @@
                     "off": "Offline"
                 }
             },
-            "valve": {
-                "name": "Valve",
-                "state": {
-                    "on": "Open",
-                    "off": "Closed"
-                }
-            },
             "websocket_connectivity": {
                 "name": "WebSocket Connectivity",
                 "state": {
@@ -150,12 +143,30 @@
                     "home": "Home",
                     "away": "Away",
                     "pause": "Pause"
+                },
+                "state_attributes": {
+                    "device_mode": {
+                        "name": "Device mode",
+                        "state": {
+                            "home": "Home",
+                            "away": "Away",
+                            "pause": "Pause",
+                            "open": "Open",
+                            "closed": "Closed",
+                            "unknown": "Unknown"
+                        }
+                    }
                 }
             }
         },
         "button": {
             "reset_alarms": {
                 "name": "Reset alarms"
+            }
+        },
+        "valve": {
+            "valve": {
+                "name": "Valve"
             }
         }
     },
@@ -165,6 +176,15 @@
         },
         "reset_alarms_failed": {
             "message": "Could not reset the Leakomatic alarms. Check the log and the connection to Leakomatic."
+        },
+        "valve_close_failed": {
+            "message": "Could not close the Leakomatic valve. Check the log and the connection to Leakomatic."
+        },
+        "valve_open_failed": {
+            "message": "Could not open the Leakomatic valve (mode {mode}). Check the log and the connection to Leakomatic."
+        },
+        "valve_closed_by_alarm": {
+            "message": "The Leakomatic valve was closed by an alarm. Reset the alarm first (Reset alarms button or Leakomatic's app)."
         }
     }
 }
